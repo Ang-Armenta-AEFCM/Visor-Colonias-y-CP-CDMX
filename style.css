@@ -49,3 +49,5 @@
 .visualization-panel>label:not(.toggle){font-size:10px;margin-top:4px}
 .visualization-panel select{font-size:11px;padding:6px 8px;margin:3px 0 5px}
 .visualization-panel .toggle{font-size:10.5px;margin:4px 0}
+
+[hidden]{display:none!important}
