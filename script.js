@@ -12,9 +12,28 @@ let view3DEnabled=true,last3DPitch=58;
 let alcGeo,cpGeo=null,colGeo=null,alcLabels=[],activeTerritoryType=null;
 let mapReady=false,coreReady=false,territoryReady=false,controlsBound=false;
 const idle=fn=>('requestIdleCallback' in window?requestIdleCallback(fn,{timeout:1200}):setTimeout(fn,60));
-const jsonFetch=url=>fetch(url,{cache:'force-cache'}).then(r=>{if(!r.ok)throw new Error(`${url}: ${r.status}`);return r.json()});
-const lightStyle={version:8,sources:{osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'© OpenStreetMap contributors'}},layers:[{id:'bg',type:'background',paint:{'background-color':'#eef3f6'}},{id:'osm',type:'raster',source:'osm',paint:{'raster-opacity':.95}}]};
-const darkStyle={version:8,sources:{osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'© OpenStreetMap contributors'}},layers:[{id:'bg',type:'background',paint:{'background-color':'#17222b'}},{id:'osm',type:'raster',source:'osm',paint:{'raster-opacity':.55,'raster-brightness-max':.45,'raster-saturation':-1,'raster-contrast':.25}}]};
+const assetBase=new URL('.',document.currentScript.src);
+const jsonFetch=url=>fetch(new URL(url,assetBase),{cache:'force-cache'}).then(r=>{if(!r.ok)throw new Error(`${url}: ${r.status}`);return r.json()});
+// Servicios cartográficos Esri ArcGIS Online, con el motor MapLibre incluido localmente.
+const esriRoot='https://services.arcgisonline.com/arcgis/rest/services/Canvas/';
+const esriAttribution='Esri, HERE, Garmin, © OpenStreetMap contributors, and the GIS user community';
+const esriRaster=service=>({type:'raster',tiles:[esriRoot+service+'/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:16,attribution:esriAttribution});
+const lightStyle={
+  version:8,
+  sources:{
+    'esri-light':esriRaster('World_Light_Gray_Base'),
+    'esri-light-reference':esriRaster('World_Light_Gray_Reference'),
+    'esri-dark':esriRaster('World_Dark_Gray_Base'),
+    'esri-dark-reference':esriRaster('World_Dark_Gray_Reference')
+  },
+  layers:[
+    {id:'bg',type:'background',paint:{'background-color':'#eef3f6'}},
+    {id:'esri-light',type:'raster',source:'esri-light',paint:{'raster-opacity':1}},
+    {id:'esri-light-reference',type:'raster',source:'esri-light-reference'},
+    {id:'esri-dark',type:'raster',source:'esri-dark',layout:{visibility:'none'}},
+    {id:'esri-dark-reference',type:'raster',source:'esri-dark-reference',layout:{visibility:'none'}}
+  ]
+};
 if(typeof maplibregl==='undefined'){document.getElementById('loading').textContent='No se pudo cargar el motor del mapa. Recarga la página.';throw new Error('MapLibre GL no disponible');}
 const map=new maplibregl.Map({container:'map',style:lightStyle,center:[-99.13,19.35],zoom:9.65,pitch:0,bearing:0,antialias:true,maxZoom:19,maxPitch:85});
 map.addControl(new maplibregl.NavigationControl({showCompass:true}),'top-right');
@@ -24,19 +43,19 @@ map.once('load',()=>{mapReady=true;tryInitCoreMap()});
 (async function boot(){
   try{
     const [m,alcs,official]=await Promise.all([
-      jsonFetch('data/manifest.json?v=20261222-siieweb-v2'),
+      jsonFetch('data/manifest.json?v=20261222-siieweb-esri'),
       jsonFetch('data/alcaldias.json'),
-      jsonFetch('data/inmuebles_oficiales.json?v=20261222-siieweb-v2')
+      jsonFetch('data/inmuebles_oficiales.json?v=20261222-siieweb-esri')
     ]);
     meta=m;inmuebles=official;
-    schools=(await Promise.all(m.partes.map(f=>jsonFetch('data/'+f+'?v=20261222-siieweb-v2')))).flat();schools.forEach((s,i)=>s._idx=i);
+    schools=(await Promise.all(m.partes.map(f=>jsonFetch('data/'+f+'?v=20261222-siieweb-esri')))).flat();schools.forEach((s,i)=>s._idx=i);
     schoolByCct=new Map(schools.map(s=>[s.cct,s]));
     alcGeo=decorateAlcaldias(alcs);
     buildControls();if(!controlsBound){bind();controlsBound=true}
     coreReady=true;tryInitCoreMap();
     // El mapa ya puede usarse. Las geometrías territoriales pesadas cargan después, sin bloquear la apertura.
     // Esta versión utiliza exclusivamente alcaldías.
-  }catch(e){$('loading').textContent='No se pudo iniciar el visor. Ábrelo desde un servidor (GitHub Pages), no con doble clic al HTML. '+e.message;console.error(e)}
+  }catch(e){$('loading').textContent='No se pudo iniciar el visor. Abre el visor desde un servidor web que conserve la carpeta data. '+e.message;console.error(e)}
 })();
 
 function tryInitCoreMap(){
@@ -201,7 +220,13 @@ function resetFilters(){
   document.querySelectorAll('#alcList input').forEach(x=>x.checked=false);['fNivel','fCP','fColonia','searchCCT','searchName','searchCP','searchColonia'].forEach(id=>$(id).value='');$('fCPStatus').value='with';$('fColStatus').value='with';
   document.querySelectorAll('input[name=soste]').forEach(x=>x.checked=true);$('showCP').checked=false;$('showColonias').checked=false;$('showSchools').checked=false;$('showInmuebles').checked=true;$('showTrayectorias').checked=false;$('showIMV').checked=false;$('imvCategory').value='';$('showSocio').checked=false;$('socioTheme').value='rezago';populateSocioVariables();updateSocioExplanation();activeTerritoryType=null;view3DEnabled=true;clearAlcLabels();refreshTerritoryMenus('cp');refreshTerritoryMenus('colonia');render();showTerritoryLayers();showIMVLayer();updateSocioLayer();hideOrbitControl();fitGeo(alcGeo,{pitch:0,bearing:0});
 }
-function switchBasemap(mode){const center=map.getCenter(),zoom=map.getZoom(),pitch=map.getPitch(),bearing=map.getBearing();map.setStyle(mode==='dark'?darkStyle:lightStyle);$('map').classList.toggle('dark-map',mode==='dark');map.once('styledata',()=>{installMapLayers();render();showTerritoryLayers();map.jumpTo({center,zoom,pitch,bearing})})}
+function switchBasemap(mode){
+  const dark=mode==='dark';
+  for(const id of ['esri-light','esri-light-reference'])map.setLayoutProperty(id,'visibility',dark?'none':'visible');
+  for(const id of ['esri-dark','esri-dark-reference'])map.setLayoutProperty(id,'visibility',dark?'visible':'none');
+  map.setPaintProperty('bg','background-color',dark?'#17222b':'#eef3f6');
+  $('map').classList.toggle('dark-map',dark)
+}
 function showTerritoryLayers(){
   const cpOn=!!$('showCP')?.checked,colOn=!!$('showColonias')?.checked;
   [['cp-fill',cpOn],['cp-line',cpOn],['col-fill',colOn],['col-line',colOn]].forEach(([id,on])=>{if(map.getLayer(id))map.setLayoutProperty(id,'visibility',on?'visible':'none')});
