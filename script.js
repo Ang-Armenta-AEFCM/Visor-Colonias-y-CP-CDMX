@@ -24,12 +24,12 @@ map.once('load',()=>{mapReady=true;tryInitCoreMap()});
 (async function boot(){
   try{
     const [m,alcs,official]=await Promise.all([
-      jsonFetch('data/manifest.json?v=20261221-alcaldias'),
+      jsonFetch('data/manifest.json?v=20261222-siieweb-v2'),
       jsonFetch('data/alcaldias.json'),
-      jsonFetch('data/inmuebles_oficiales.json?v=20261221-alcaldias')
+      jsonFetch('data/inmuebles_oficiales.json?v=20261222-siieweb-v2')
     ]);
     meta=m;inmuebles=official;
-    schools=(await Promise.all(m.partes.map(f=>jsonFetch('data/'+f+'?v=20261221-alcaldias')))).flat();schools.forEach((s,i)=>s._idx=i);
+    schools=(await Promise.all(m.partes.map(f=>jsonFetch('data/'+f+'?v=20261222-siieweb-v2')))).flat();schools.forEach((s,i)=>s._idx=i);
     schoolByCct=new Map(schools.map(s=>[s.cct,s]));
     alcGeo=decorateAlcaldias(alcs);
     buildControls();if(!controlsBound){bind();controlsBound=true}
@@ -334,7 +334,7 @@ async function showDetail(x){
   const ind=indicadores?.[x.cct];let tray='';
   if(ind&&trajectoryFields.some(([k])=>clean(x.nivel).includes(k.split('_').at(-1).toUpperCase()))){
     const fields=trajectoryFields.filter(([k])=>clean(x.nivel).includes(k.split('_').at(-1).toUpperCase()));
-    const rows=fields.map(([k,l])=>({k,l,v:Number.isFinite(ind[k])?Number(ind[k]):null})),available=rows.filter(r=>r.v!==null),abandono=rows.filter(r=>r.k.startsWith('abandono_')&&r.v!==null).reduce((a,r)=>a+r.v,0),noProm=rows.filter(r=>r.k.startsWith('no_promovidos_')&&r.v!==null).reduce((a,r)=>a+r.v,0),total=available.reduce((a,r)=>a+r.v,0),maxRow=available.length?available.reduce((a,b)=>a.v>=b.v?a:b):null;
+    const rows=fields.filter(([k])=>r[k]!=null).map(([k,l])=>({k,l,v:Number.isFinite(ind[k])?Number(ind[k]):null})),available=rows.filter(r=>r.v!==null),abandono=rows.filter(r=>r.k.startsWith('abandono_')&&r.v!==null).reduce((a,r)=>a+r.v,0),noProm=rows.filter(r=>r.k.startsWith('no_promovidos_')&&r.v!==null).reduce((a,r)=>a+r.v,0),total=available.reduce((a,r)=>a+r.v,0),maxRow=available.length?available.reduce((a,b)=>a.v>=b.v?a:b):null;
     tray=`<div class="detail-section"><h3>Resumen de trayectorias escolares</h3><div class="trajectory-summary-grid"><div><strong>${available.length}/${rows.length}</strong><span>Variables con dato</span></div><div><strong>${fmt(total)}</strong><span>Recuento total reportado</span></div><div><strong>${fmt(abandono)}</strong><span>Abandono acumulado</span></div><div><strong>${fmt(noProm)}</strong><span>No promovidos acumulados</span></div></div>${maxRow?`<p class="summary-total"><b>Mayor recuento:</b> ${esc(maxRow.l)} · ${fmt(maxRow.v)}</p>`:''}<dl>${rows.map(r=>`<dt>${esc(r.l)}</dt><dd>${r.v===null?'Sin dato':fmt(r.v)}</dd>`).join('')}</dl></div>`;
   }else tray='<div class="detail-section"><h3>Resumen de trayectorias escolares</h3><p class="hint">Este CCT no tiene indicadores de trayectorias para su nivel educativo.</p></div>';
   $('detailBody').innerHTML=`<dl><dt>CCT</dt><dd>${esc(x.cct)}</dd><dt>Sostenimiento</dt><dd>${esc(x.sostenimiento_detalle||x.sostenimiento)}</dd><dt>Nivel</dt><dd>${esc(x.nivel)}</dd><dt>Alcaldía</dt><dd>${esc(x.alcaldia)}</dd><dt>CP</dt><dd>${esc(x.cp||'Sin coincidencia espacial')}</dd><dt>Asentamiento</dt><dd>${esc(x.asentamiento||'Sin coincidencia espacial')}</dd><dt>Domicilio</dt><dd>${esc(x.domicilio||'Sin dato')}</dd></dl>${estadisticaTurnos(x)}${tray}`;
@@ -484,4 +484,4 @@ function fitFeature(f,opt={}){fitGeo({type:'FeatureCollection',features:[f]},opt
 function bboxGeo(g){let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;const scan=c=>{if(!Array.isArray(c))return;if(typeof c[0]==='number'&&typeof c[1]==='number'){minX=Math.min(minX,c[0]);maxX=Math.max(maxX,c[0]);minY=Math.min(minY,c[1]);maxY=Math.max(maxY,c[1]);return}c.forEach(scan)};(g.features||[g]).forEach(f=>scan(f.geometry?.coordinates));return Number.isFinite(minX)?[minX,minY,maxX,maxY]:null}
 function featureCenter(f){const b=bboxGeo({type:'FeatureCollection',features:[f]});return b?[(b[0]+b[2])/2,(b[1]+b[3])/2]:[-99.13,19.35]}
 
-function estadisticaTurnos(x){const fields=[['ALU_HOM_TOT','Alumnos (hombres)'],['ALU_MUJ_TOT','Alumnas (mujeres)'],['ALU_TOTAL','Matrícula total'],['GRUPOS_TOT','Grupos'],['DIRECTORES','Directores'],['DOCENTES','Docentes'],['APOYO','Personal de apoyo'],['PERSONAL_TOT','Personal total']];const rows=x.estadistica_24_25_turnos||[];return `<div class="detail-section"><h3>Estadística educativa 2024–2025 por turno</h3>${rows.length?rows.map(r=>`<h4>${esc(r.turno)}</h4><dl>${fields.map(([k,l])=>`<dt>${esc(l)}</dt><dd>${r[k]==null?'Sin dato':fmt(r[k])}</dd>`).join('')}</dl>`).join(''):'<p class="hint">Sin turno coincidente.</p>'}</div>`;}
+function estadisticaTurnos(x){const fields=[['ALU_HOM_TOT','Alumnos (hombres)'],['ALU_MUJ_TOT','Alumnas (mujeres)'],['ALU_TOTAL','Matrícula total (SIIEWeb)'],['GRUPOS_TOT','Grupos'],['DIRECTORES','Directores'],['DOCENTES','Docentes'],['APOYO','Personal de apoyo'],['PERSONAL_TOT','Personal total']];const rows=(x.estadistica_24_25_turnos||[]).filter(r=>fields.some(([k])=>r[k]!=null));if(!rows.length)return '';return `<div class="detail-section"><h3>Estadística educativa por turno</h3><p class="hint">Matrícula: SIIEWeb, corte 10/12/2026. Grupos y personal: estadística 911, 2024–2025.</p>${rows.length?rows.map(r=>`<h4>${esc(r.turno)}</h4><dl>${fields.filter(([k])=>r[k]!=null).map(([k,l])=>`<dt>${esc(l)}</dt><dd>${fmt(r[k])}</dd>`).join('')}</dl>`).join(''):'<p class="hint">Sin turno coincidente.</p>'}</div>`;}
